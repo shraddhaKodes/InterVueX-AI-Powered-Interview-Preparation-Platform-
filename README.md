@@ -14,9 +14,10 @@
 
 InterVueX is a full-stack SaaS-style platform designed to help students, interns, and job seekers improve their interview readiness through AI-powered mock interviews, resume analysis, coding assessments, real-time notifications, and performance analytics.
 
-Built using the MERN stack, Gemini AI, Socket.IO, and cloud-based services, the platform focuses on delivering a scalable and personalized preparation experience while demonstrating production-grade software engineering practices.
+Built using the MERN stack, Gemini AI, Retrieval-Augmented Generation (RAG), Socket.IO, and cloud-based services, the platform focuses on delivering a scalable and personalized preparation experience while demonstrating production-grade software engineering practices.
 
 ---
+
 ## 🌐 Live Demo
 
 **Frontend:** https://intervuex-ai.netlify.app
@@ -806,7 +807,7 @@ Add screenshots here:
 # 👩‍💻 Author
 
 **Shraddha Kumari**  
-*Electrical Engineering Student | Full Stack Developer | Competitive Programmer*
+_Electrical Engineering Student | Full Stack Developer | Competitive Programmer_
 
 - **GitHub:** [github.com/shraddha-kumari](https://github.com/shraddhaKodes) <!-- Update with your actual username -->
 - **LinkedIn:** [linkedin.com/in/shraddha-kumari](https://www.linkedin.com/in/shraddhakodes) <!-- Update with your actual username -->
@@ -836,6 +837,5 @@ Copyright © 2026 Shraddha Kumari. All Rights Reserved.
 This repository is published for portfolio, educational, and demonstration purposes only.
 
 Unauthorized copying, redistribution, commercial use, or reproduction of substantial portions of this codebase is prohibited without prior written permission from the author.
-
 
 ## 🚀 InterVueX --- Your AI-Powered Career Growth Platform
