@@ -19,7 +19,7 @@ import fs from "fs";
 // REGISTER
 export const register = catchAsyncErrors(async (req, res, next) => {
   const { fullName, username, email, password } = req.body || {};
-  console.log(req.body) ;
+  console.log(req.body);
   if (!fullName || !email || !password) {
     return next(new ErrorHandler("Please fill all required fields", 400));
   }
@@ -241,9 +241,11 @@ export const googleLogin = catchAsyncErrors(async (req, res, next) => {
 export const logout = catchAsyncErrors(async (req, res) => {
   res
     .status(200)
-    .cookie("token", "", {
-      expires: new Date(Date.now()),
+    .clearCookie("token", {
       httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: process.env.NODE_ENV === "production" ? "None" : "Lax",
+      path: "/",
     })
     .json({
       success: true,

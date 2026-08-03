@@ -1,4 +1,5 @@
 import { generateResumeAnalysisRaw } from "./aiService.js";
+import { retrieveRelevantContext } from "./retrievalService.js";
 
 const safeParseJson = (text) => {
   try {
@@ -8,8 +9,7 @@ const safeParseJson = (text) => {
   }
 };
 
-const isPlainObject = (v) =>
-  !!v && typeof v === "object" && !Array.isArray(v);
+const isPlainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
 const normalizeInsights = (raw) => {
   const obj = isPlainObject(raw) ? raw : {};
@@ -38,9 +38,7 @@ const normalizeInsights = (raw) => {
     nextSteps: toStringArray(obj.nextSteps),
 
     confidenceNotes:
-      typeof obj.confidenceNotes === "string"
-        ? obj.confidenceNotes
-        : "",
+      typeof obj.confidenceNotes === "string" ? obj.confidenceNotes : "",
 
     jobReadinessLevel:
       typeof obj.jobReadinessLevel === "string"
@@ -68,6 +66,15 @@ export const generateAiAnalyticsInsights = async ({
       coding,
     };
 
+    const retrievedContext = await retrieveRelevantContext({
+      query: JSON.stringify({ overview, interview, resume, coding }),
+      topK: 5,
+    });
+
+    console.info(
+      `[RAG] Analytics retrieval ${retrievedContext ? "returned context" : "returned no context"}`,
+    );
+
     const prompt = {
       system: `
 You are an expert FAANG interview coach, recruiter, resume reviewer,
@@ -87,7 +94,7 @@ No extra text.
 `,
 
       user: `
-Analyze the analytics data.
+${retrievedContext ? `Historical Context:\n${retrievedContext}\n\n` : ""}Analyze the analytics data.
 
 Return exactly:
 
@@ -123,6 +130,10 @@ Rules:
     const raw = await generateResumeAnalysisRaw(
       JSON.stringify(prompt),
       "generate analytics insights",
+      {
+        retrievedContext,
+        skipRetrieval: true,
+      },
     );
 
     console.log("========== AI RAW RESPONSE ==========");
@@ -139,101 +150,61 @@ Rules:
 
     console.warn("AI returned invalid JSON.");
   } catch (error) {
-    console.error(
-      "AI Analytics Generation Failed:",
-      error,
-    );
+    console.error("AI Analytics Generation Failed:", error);
   }
 
   // ---------------------------------
   // Fallback Logic
   // ---------------------------------
 
-  const interviewAvg =
-    overview?.interview?.avgScore ?? 0;
+  const interviewAvg = overview?.interview?.avgScore ?? 0;
 
-  const resumeATS =
-    overview?.resume?.atsScore ?? 0;
+  const resumeATS = overview?.resume?.atsScore ?? 0;
 
-  const codingAvg =
-    overview?.coding?.avgScore ?? 0;
+  const codingAvg = overview?.coding?.avgScore ?? 0;
 
-  let readiness =
-    interviewAvg * 0.4 +
-    codingAvg * 0.35 +
-    resumeATS * 0.25;
+  let readiness = interviewAvg * 0.4 + codingAvg * 0.35 + resumeATS * 0.25;
 
-  if (interviewAvg < 50)
-    readiness -= 5;
+  if (interviewAvg < 50) readiness -= 5;
 
-  if (resumeATS < 60)
-    readiness -= 5;
+  if (resumeATS < 60) readiness -= 5;
 
-  if (codingAvg < 50)
-    readiness -= 5;
+  if (codingAvg < 50) readiness -= 5;
 
-  readiness = Math.max(
-    0,
-    Math.min(100, Math.round(readiness)),
-  );
+  readiness = Math.max(0, Math.min(100, Math.round(readiness)));
 
   const strengths = [];
   const weaknesses = [];
   const priorityTopics = [];
   const improvementAreas = [];
 
-  if (resumeATS >= 75)
-    strengths.push(
-      "Resume meets ATS standards",
-    );
+  if (resumeATS >= 75) strengths.push("Resume meets ATS standards");
   else {
-    weaknesses.push(
-      "Resume requires ATS optimization",
-    );
+    weaknesses.push("Resume requires ATS optimization");
 
-    priorityTopics.push(
-      "Resume Keyword Optimization",
-    );
+    priorityTopics.push("Resume Keyword Optimization");
   }
 
-  if (codingAvg >= 70)
-    strengths.push(
-      "Reliable coding execution",
-    );
+  if (codingAvg >= 70) strengths.push("Reliable coding execution");
   else {
-    weaknesses.push(
-      "Coding accuracy needs improvement",
-    );
+    weaknesses.push("Coding accuracy needs improvement");
 
-    improvementAreas.push(
-      "Problem Solving",
-    );
+    improvementAreas.push("Problem Solving");
   }
 
-  if (interviewAvg >= 70)
-    strengths.push(
-      "Strong interview performance",
-    );
+  if (interviewAvg >= 70) strengths.push("Strong interview performance");
   else {
-    weaknesses.push(
-      "Improve interview responses and depth",
-    );
+    weaknesses.push("Improve interview responses and depth");
 
-    improvementAreas.push(
-      "Interview Communication",
-    );
+    improvementAreas.push("Interview Communication");
   }
 
   let jobReadinessLevel = "Beginner";
 
-  if (readiness >= 85)
-    jobReadinessLevel = "Industry Ready";
-  else if (readiness >= 75)
-    jobReadinessLevel = "Placement Ready";
-  else if (readiness >= 65)
-    jobReadinessLevel = "Interview Ready";
-  else if (readiness >= 50)
-    jobReadinessLevel = "Intermediate";
+  if (readiness >= 85) jobReadinessLevel = "Industry Ready";
+  else if (readiness >= 75) jobReadinessLevel = "Placement Ready";
+  else if (readiness >= 65) jobReadinessLevel = "Interview Ready";
+  else if (readiness >= 50) jobReadinessLevel = "Intermediate";
 
   return {
     version: "v1",

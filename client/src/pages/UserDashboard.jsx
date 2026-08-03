@@ -5,7 +5,11 @@ const BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
 const UserDashboard = () => {
   const [stocks, setStocks] = useState([]);
-  const [newStock, setNewStock] = useState({ symbol: "", quantity: "", boughtPrice: "" });
+  const [newStock, setNewStock] = useState({
+    symbol: "",
+    quantity: "",
+    boughtPrice: "",
+  });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -21,9 +25,6 @@ const UserDashboard = () => {
       console.log("Entered >>>>>>>>>");
       const response = await axios.get(`${BASE_URL}/stock/all`, {
         withCredentials: true,
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
       });
       setStocks(response.data);
     } catch (err) {
@@ -55,9 +56,6 @@ const UserDashboard = () => {
 
       const response = await axios.post(`${BASE_URL}/stock/add`, stockData, {
         withCredentials: true,
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
       });
 
       setStocks([...stocks, response.data.stock]);
@@ -72,9 +70,6 @@ const UserDashboard = () => {
     try {
       await axios.delete(`${BASE_URL}/stock/delete/${id}`, {
         withCredentials: true,
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
       });
 
       setStocks(stocks.filter((stock) => stock._id !== id)); // ✅ Remove by `_id`
@@ -116,7 +111,10 @@ const UserDashboard = () => {
           onChange={handleChange}
           className="border p-2 w-1/3"
         />
-        <button onClick={addStock} className="bg-blue-500 text-white px-4 py-2 rounded">
+        <button
+          onClick={addStock}
+          className="bg-blue-500 text-white px-4 py-2 rounded"
+        >
           Add
         </button>
       </div>
@@ -124,9 +122,16 @@ const UserDashboard = () => {
       {/* Stock List */}
       <ul className="border-t mt-4">
         {stocks.map((stock) => (
-          <li key={stock._id} className="flex justify-between items-center border-b p-2">
-         {stock.symbol} - {stock.quantity} shares @ ₹{parseFloat(stock.boughtPrice).toFixed(2)}
-            <button onClick={() => deleteStock(stock._id)} className="bg-red-500 text-white px-2 py-1 rounded">
+          <li
+            key={stock._id}
+            className="flex justify-between items-center border-b p-2"
+          >
+            {stock.symbol} - {stock.quantity} shares @ ₹
+            {parseFloat(stock.boughtPrice).toFixed(2)}
+            <button
+              onClick={() => deleteStock(stock._id)}
+              className="bg-red-500 text-white px-2 py-1 rounded"
+            >
               ❌ Remove
             </button>
           </li>

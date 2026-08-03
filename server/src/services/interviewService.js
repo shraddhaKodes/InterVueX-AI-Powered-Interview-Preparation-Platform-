@@ -2,6 +2,7 @@ import { Interview } from "../models/InterviewSchema.js";
 import ErrorHandler from "../middlewares/error.js";
 import { evaluateAnswer, generateQuestions } from "./aiService.js";
 import { buildPaginationMeta, getPagination, getSort } from "./queryService.js";
+import { storeChunks } from "./retrievalService.js";
 
 const buildInterviewFilter = (userId, query) => {
   const filter = { user: userId };
@@ -64,6 +65,70 @@ const upsertInterviewAnswer = (interview, answerPayload) => {
 
   interview.answers.push(answerPayload);
   return interview.answers.length - 1;
+};
+
+const buildInterviewQuestionsText = (interview) => {
+  const questions = (interview.questions || [])
+    .map((question, index) => {
+      return [
+        `Question ${index + 1}: ${question.question}`,
+        `Category: ${question.category}`,
+        `Difficulty: ${question.difficulty}`,
+        `Expected Answer: ${question.expectedAnswer || ""}`,
+      ].join("\n");
+    })
+    .join("\n\n");
+
+  return [
+    `Interview Role: ${interview.role}`,
+    `Company: ${interview.company || "Not specified"}`,
+    `Difficulty: ${interview.difficulty}`,
+    `Interview Type: ${interview.interviewType}`,
+    `Tech Stack: ${(interview.techStack || []).join(", ") || "Not specified"}`,
+    questions,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+};
+
+const buildInterviewAnswerText = (interview, answer) => {
+  return [
+    `Interview Role: ${interview.role}`,
+    `Company: ${interview.company || "Not specified"}`,
+    `Difficulty: ${interview.difficulty}`,
+    `Interview Type: ${interview.interviewType}`,
+    `Tech Stack: ${(interview.techStack || []).join(", ") || "Not specified"}`,
+    `Question ${answer.questionIndex + 1}: ${answer.question}`,
+    `Candidate Answer: ${answer.answer}`,
+    `Score: ${answer.score}`,
+    `Feedback: ${(answer.feedback || []).join(" ")}`,
+    `Rubric: correctness ${answer.rubric?.correctness ?? 0}, communication ${
+      answer.rubric?.communication ?? 0
+    }, depth ${answer.rubric?.depth ?? 0}, tradeoffs ${
+      answer.rubric?.tradeoffs ?? 0
+    }, codeQuality ${answer.rubric?.codeQuality ?? 0}`,
+  ].join("\n");
+};
+
+const storeInterviewChunks = async ({ interview, text, metadata }) => {
+  try {
+    await storeChunks({
+      sourceType: "interview",
+      sourceId: interview._id,
+      text,
+      metadata: {
+        userId: interview.user,
+        interviewId: interview._id,
+        role: interview.role,
+        company: interview.company,
+        difficulty: interview.difficulty,
+        interviewType: interview.interviewType,
+        ...metadata,
+      },
+    });
+  } catch (chunkError) {
+    console.error("[RAG] Failed to store interview chunks:", chunkError);
+  }
 };
 
 export const createInterviewService = async (userId, payload) => {
@@ -155,6 +220,15 @@ export const generateInterviewQuestionsService = async (
 
   await interview.save();
 
+  await storeInterviewChunks({
+    interview,
+    text: buildInterviewQuestionsText(interview),
+    metadata: {
+      event: "questions-generated",
+      questionCount: interview.questions.length,
+    },
+  });
+
   return interview;
 };
 
@@ -225,6 +299,16 @@ export const submitInterviewAnswerService = async (
   interview.score = calculateOverallScore(interview.answers);
 
   await interview.save();
+
+  await storeInterviewChunks({
+    interview,
+    text: buildInterviewAnswerText(interview, interview.answers[answerIndex]),
+    metadata: {
+      event: "answer-evaluated",
+      questionIndex,
+      score: interview.answers[answerIndex].score,
+    },
+  });
 
   return {
     interview,

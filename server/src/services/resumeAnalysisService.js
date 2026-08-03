@@ -2,6 +2,7 @@ import { ResumeAnalysis } from "../models/ResumeAnalysisSchema.js";
 import ErrorHandler from "../middlewares/error.js";
 import { buildPaginationMeta, getPagination, getSort } from "./queryService.js";
 import { analyzeResumeWithAI } from "./resumeAnalysisAI.js";
+import { storeChunks } from "./retrievalService.js";
 
 export const analyzeResumeWithAIAndSave = async (
   userId,
@@ -21,7 +22,7 @@ export const analyzeResumeWithAIAndSave = async (
 
   const resumeAnalysis = await analyzeResumeWithAI(resumeText);
 
-  return await ResumeAnalysis.create({
+  const created = await ResumeAnalysis.create({
     user: userId,
     resumeUrl,
     extractedSkills: resumeAnalysis.extractedSkills,
@@ -30,6 +31,22 @@ export const analyzeResumeWithAIAndSave = async (
     feedback: resumeAnalysis.feedback,
     suggestedImprovements: resumeAnalysis.suggestedImprovements,
   });
+
+  try {
+    await storeChunks({
+      sourceType: "resume",
+      sourceId: created._id,
+      text: resumeText,
+      metadata: {
+        userId,
+        resumeUrl,
+      },
+    });
+  } catch (chunkError) {
+    console.error("[RAG] Failed to store resume chunks:", chunkError);
+  }
+
+  return created;
 };
 
 export const getResumeAnalysesService = async (userId, query) => {

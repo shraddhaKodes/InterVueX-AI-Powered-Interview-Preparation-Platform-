@@ -2,6 +2,7 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import ErrorHandler from "../middlewares/error.js";
 import { buildAnswerEvaluationPrompt } from "../prompts/evaluation.prompts.js";
 import { buildTechnicalInterviewQuestionsPrompt } from "../prompts/technicalInterview.prompts.js";
+import { retrieveRelevantContext } from "./retrievalService.js";
 import {
   parseAnswerEvaluationResponse,
   parseGeneratedQuestionsResponse,
@@ -105,6 +106,86 @@ const getGeminiModel = () => {
   });
 };
 
+const getPromptQueryText = (prompt) => {
+  if (typeof prompt === "string") {
+    return prompt;
+  }
+
+  if (prompt?.user && typeof prompt.user === "string") {
+    return prompt.user;
+  }
+
+  if (prompt?.context && typeof prompt.context === "string") {
+    return prompt.context;
+  }
+
+  try {
+    return JSON.stringify(prompt);
+  } catch {
+    return "";
+  }
+};
+
+const addRetrievedContextToPrompt = async (prompt) => {
+  const queryText = getPromptQueryText(prompt);
+  if (!queryText) {
+    return prompt;
+  }
+
+  const retrievedContext = await retrieveRelevantContext({
+    query: queryText,
+    topK: 5,
+  });
+
+  console.info(
+    `[RAG] AI prompt retrieval ${retrievedContext ? "returned context" : "returned no context"}`,
+  );
+
+  if (!retrievedContext) {
+    return prompt;
+  }
+
+  if (typeof prompt === "string") {
+    return `Relevant Context:\n${retrievedContext}\n\nUser Request:\n${prompt}`;
+  }
+
+  const userWithContext =
+    `Relevant Context:\n${retrievedContext}\n\n${prompt.user || ""}`.trim();
+  const contextValue =
+    typeof prompt.context === "string"
+      ? `${prompt.context}\n\nRelevant Context:\n${retrievedContext}`
+      : { ...prompt.context, retrievedContext };
+
+  return {
+    ...prompt,
+    user: userWithContext,
+    context: contextValue,
+  };
+};
+
+const addProvidedContextToPrompt = (prompt, retrievedContext) => {
+  if (!retrievedContext) {
+    return prompt;
+  }
+
+  if (typeof prompt === "string") {
+    return `Relevant Context:\n${retrievedContext}\n\nUser Request:\n${prompt}`;
+  }
+
+  const userWithContext =
+    `Relevant Context:\n${retrievedContext}\n\n${prompt.user || ""}`.trim();
+  const contextValue =
+    typeof prompt.context === "string"
+      ? `${prompt.context}\n\nRelevant Context:\n${retrievedContext}`
+      : { ...prompt.context, retrievedContext };
+
+  return {
+    ...prompt,
+    user: userWithContext,
+    context: contextValue,
+  };
+};
+
 export const generateQuestions = async (interview) => {
   const prompt = buildTechnicalInterviewQuestionsPrompt({
     role: interview.role,
@@ -116,9 +197,10 @@ export const generateQuestions = async (interview) => {
   });
 
   try {
+    const contextualPrompt = await addRetrievedContextToPrompt(prompt);
     const model = getGeminiModel();
     const questions = await runWithRetry(async () => {
-      const result = await model.generateContent(prompt);
+      const result = await model.generateContent(contextualPrompt);
       const rawResponse = result.response.text();
 
       return parseGeneratedQuestionsResponse(rawResponse, QUESTION_COUNT);
@@ -163,9 +245,10 @@ export const evaluateAnswer = async ({ interview, question, answer }) => {
   });
 
   try {
+    const contextualPrompt = await addRetrievedContextToPrompt(prompt);
     const model = getGeminiModel();
     const evaluation = await runWithRetry(async () => {
-      const result = await model.generateContent(prompt);
+      const result = await model.generateContent(contextualPrompt);
       const rawResponse = result.response.text();
       console.log("Raw Gemini evaluation response:", rawResponse);
       const evaluation = parseAnswerEvaluationResponse(rawResponse);
@@ -199,11 +282,20 @@ export const evaluateAnswer = async ({ interview, question, answer }) => {
   }
 };
 
-export const generateResumeAnalysisRaw = async (prompt, action) => {
+export const generateResumeAnalysisRaw = async (prompt, action, options = {}) => {
   try {
+    let contextualPrompt = prompt;
+
+    if (!options.skipRetrieval) {
+      contextualPrompt =
+        options.retrievedContext !== undefined
+          ? addProvidedContextToPrompt(prompt, options.retrievedContext)
+          : await addRetrievedContextToPrompt(prompt);
+    }
+
     const model = getGeminiModel();
     const rawResponse = await runWithRetry(async () => {
-      const result = await model.generateContent(prompt);
+      const result = await model.generateContent(contextualPrompt);
       return result.response.text();
     }, action || "analyze resume");
 

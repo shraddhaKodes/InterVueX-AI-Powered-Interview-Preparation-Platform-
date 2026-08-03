@@ -1,13 +1,24 @@
 import { Server as IOServer } from "socket.io";
 import jwt from "jsonwebtoken";
 
+const parseCookies = (cookieHeader = "") => {
+  const cookies = {};
+
+  cookieHeader.split(";").forEach((cookie) => {
+    const [name, ...rest] = cookie.trim().split("=");
+    if (!name) return;
+    cookies[name] = decodeURIComponent(rest.join("="));
+  });
+
+  return cookies;
+};
+
 // Attach Socket.IO to an existing HTTP/S Express server.
 // Usage: initSocket(server) in server bootstrap.
 export const initSocket = (httpServer, expressApp) => {
   const io = new IOServer(httpServer, {
     cors: {
-      origin:
-        process.env.CLIENT_URL,
+      origin: process.env.CLIENT_URL,
       credentials: true,
       methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     },
@@ -22,27 +33,22 @@ export const initSocket = (httpServer, expressApp) => {
   }
 
   // room mapping: userId -> socket room
-  // client should send auth token: localStorage.getItem('intervuex_token')
- io.use((socket, next) => {
-  try {
-    const token = socket?.handshake?.auth?.token;
+  io.use((socket, next) => {
+    try {
+      const cookies = parseCookies(socket?.handshake?.headers?.cookie || "");
+      const token = cookies.token;
 
+      if (!token) return next();
 
-    if (!token) return next();
+      const decoded = jwt.verify(token, process.env.JWT_SECRET_KEY);
 
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET_KEY
-    );
+      socket.data.user = decoded;
 
-
-    socket.data.user = decoded;
-
-    next();
-  } catch (e) {
-    next();
-  }
-});
+      next();
+    } catch (e) {
+      next();
+    }
+  });
 
   io.on("connection", (socket) => {
     const userId = socket?.data?.user?.id || socket?.data?.user?._id;

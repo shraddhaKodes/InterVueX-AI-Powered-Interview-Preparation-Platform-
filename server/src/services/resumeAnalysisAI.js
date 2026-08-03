@@ -1,5 +1,6 @@
 import ErrorHandler from "../middlewares/error.js";
 import { generateResumeAnalysisRaw } from "./aiService.js";
+import { retrieveRelevantContext } from "./retrievalService.js";
 import { resumeAnalysisPrompt } from "../prompts/resumeAnalysisPrompt.js";
 
 const isPlainObject = (value) => {
@@ -19,9 +20,44 @@ const assertStringArray = (value, fieldName) => {
   return value;
 };
 
+const stripCodeFences = (text) => {
+  return text
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+};
+
+const extractJsonObject = (text) => {
+  const cleaned = stripCodeFences(text);
+  const firstBrace = cleaned.indexOf("{");
+  const lastBrace = cleaned.lastIndexOf("}");
+
+  if (firstBrace === -1 || lastBrace === -1 || lastBrace <= firstBrace) {
+    throw new ErrorHandler("Malformed AI response", 502);
+  }
+
+  return cleaned.slice(firstBrace, lastBrace + 1);
+};
+
+const parseJsonObjectResponse = (aiResponse) => {
+  if (typeof aiResponse !== "string") {
+    return aiResponse;
+  }
+
+  try {
+    return JSON.parse(extractJsonObject(aiResponse));
+  } catch (error) {
+    if (error instanceof ErrorHandler) {
+      throw error;
+    }
+
+    throw new ErrorHandler("Malformed AI response", 502);
+  }
+};
+
 export const parseResumeAnalysisResponse = (aiResponse) => {
-  const parsed =
-    typeof aiResponse === "string" ? JSON.parse(aiResponse) : aiResponse;
+  const parsed = parseJsonObjectResponse(aiResponse);
 
   if (!isPlainObject(parsed)) {
     throw new ErrorHandler("Malformed AI response", 502);
@@ -41,7 +77,7 @@ export const parseResumeAnalysisResponse = (aiResponse) => {
     }
   }
 
-  const ATSScore = parsed.ATSScore;
+  const ATSScore = Number(parsed.ATSScore);
   if (!Number.isInteger(ATSScore) || ATSScore < 0 || ATSScore > 100) {
     throw new ErrorHandler("Malformed AI response", 502);
   }
@@ -96,10 +132,26 @@ export const parseResumeAnalysisResponse = (aiResponse) => {
 };
 
 export const analyzeResumeWithAI = async (resumeText) => {
-  const prompt = resumeAnalysisPrompt(resumeText);
+  const retrievedContext = await retrieveRelevantContext({
+    query: resumeText,
+    topK: 5,
+  });
+
+  console.info(
+    `[RAG] Resume analysis retrieval ${retrievedContext ? "returned context" : "returned no context"}`,
+  );
+
+  const prompt = retrievedContext
+    ? `Resume Context:\n${retrievedContext}\n\n${resumeAnalysisPrompt(resumeText)}`
+    : resumeAnalysisPrompt(resumeText);
 
   const attempt = async () => {
-    const raw = await generateResumeAnalysisRaw(prompt, "analyze resume");
+    const raw = await generateResumeAnalysisRaw(prompt, "analyze resume", {
+      retrievedContext,
+      skipRetrieval: true,
+    });
+    console.log("========== RESUME ANALYSIS RAW RESPONSE ==========");
+    console.log(raw);
     return parseResumeAnalysisResponse(raw);
   };
 

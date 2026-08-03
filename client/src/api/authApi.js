@@ -5,16 +5,6 @@ const api = axios.create({
   withCredentials: true,
 });
 
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("intervuex_token");
-
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-
-  return config;
-});
-
 export const registerUser = async (payload) => {
   const isFormData = payload instanceof FormData;
   const { data } = await api.post("/auth/register", payload, {
@@ -49,6 +39,11 @@ export const resetPassword = async ({ token, password, confirmPassword }) => {
 
 export const getUserProfile = async () => {
   const { data } = await api.get("/user/me");
+  return data;
+};
+
+export const logoutUser = async () => {
+  const { data } = await api.post("/auth/logout");
   return data;
 };
 

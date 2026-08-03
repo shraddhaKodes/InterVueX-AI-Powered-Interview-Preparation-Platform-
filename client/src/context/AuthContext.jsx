@@ -6,40 +6,19 @@ import {
   forgotPassword as forgotPasswordRequest,
   resetPassword as resetPasswordRequest,
   getUserProfile,
+  logoutUser,
 } from "../api/authApi.js";
 
 const AuthContext = createContext(null);
-const TOKEN_KEY = "intervuex_token";
-const USER_KEY = "intervuex_user";
-
-const getStoredUser = () => {
-  try {
-    return JSON.parse(localStorage.getItem(USER_KEY));
-  } catch {
-    return null;
-  }
-};
-
-const getStoredToken = () => localStorage.getItem(TOKEN_KEY);
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(getStoredUser());
-  const [token, setToken] = useState(getStoredToken());
-  const [isAuthenticated, setIsAuthenticated] = useState(
-    Boolean(getStoredToken()),
-  );
+  const [user, setUser] = useState(null);
+  const [token, setToken] = useState(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    setIsAuthenticated(Boolean(token));
-  }, [token]);
-
-  // Ensure user object (especially role) is populated for existing sessions
-  useEffect(() => {
-    const shouldFetchMe = Boolean(token) && (!user || !user?.role);
-    if (!shouldFetchMe) return;
-
     let cancelled = false;
 
     (async () => {
@@ -47,36 +26,44 @@ export const AuthProvider = ({ children }) => {
         const res = await getUserProfile();
         if (cancelled) return;
 
-        // GET /user/me returns: { success: true, user }
         const meUser = res?.user || res;
-        if (meUser?.role) {
-          saveSession({ token, user: meUser });
+        if (meUser?.id || meUser?._id) {
+          setUser(meUser);
+          setToken(null);
+          setIsAuthenticated(true);
+        } else {
+          setUser(null);
+          setToken(null);
+          setIsAuthenticated(false);
         }
-      } catch (e) {
-        // keep silent; navbar will just not show admin
+      } catch {
+        if (!cancelled) {
+          setUser(null);
+          setToken(null);
+          setIsAuthenticated(false);
+        }
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, []);
 
   const saveSession = (data) => {
-    if (data.token) {
-      localStorage.setItem(TOKEN_KEY, data.token);
-      setToken(data.token);
-    }
-
-    if (data.user) {
-      localStorage.setItem(USER_KEY, JSON.stringify(data.user));
-      setUser(data.user);
-    }
+    const nextUser = data?.user || null;
+    setUser(nextUser);
+    setToken(null);
+    setIsAuthenticated(Boolean(nextUser));
   };
 
-  const clearSession = () => {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
+  const clearSession = async () => {
+    try {
+      await logoutUser();
+    } catch {
+      // Ignore logout errors and still clear client state.
+    }
+
     setToken(null);
     setUser(null);
     setIsAuthenticated(false);
@@ -178,8 +165,8 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const logout = () => {
-    clearSession();
+  const logout = async () => {
+    await clearSession();
   };
 
   const clearError = () => setError(null);

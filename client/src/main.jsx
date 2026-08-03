@@ -3,6 +3,12 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import "./index.css";
 import App from "./App.jsx";
+
+if (typeof window !== "undefined") {
+  window.localStorage.removeItem("intervuex_token");
+  window.localStorage.removeItem("intervuex_user");
+}
+
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <BrowserRouter>

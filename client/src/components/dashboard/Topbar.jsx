@@ -194,9 +194,8 @@ const Topbar = ({ credits = 0 }) => {
 
     const load = async () => {
       try {
-        const token = localStorage.getItem("intervuex_token");
         const userId = user?.id || user?._id;
-        if (!token || !userId) return;
+        if (!userId) return;
 
         const res = await getMyNotifications({ limit: 10 });
         const list = res?.notifications || [];
@@ -238,9 +237,7 @@ const Topbar = ({ credits = 0 }) => {
           autoConnect: true,
           reconnection: true,
           reconnectionAttempts: 10,
-          auth: {
-            token: localStorage.getItem("intervuex_token"),
-          },
+          withCredentials: true,
         });
 
         socket.on("notifications:new", (payload) => {

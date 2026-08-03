@@ -2,19 +2,34 @@ import { User } from "../models/UserSchema.js";
 import { catchAsyncErrors } from "./catchAsyncError.js";
 import ErrorHandler from "./error.js";
 import jwt from "jsonwebtoken";
+
+const getTokenFromRequest = (req) => {
+  if (req.cookies?.token) {
+    return req.cookies.token;
+  }
+
+  const authHeader = req.headers?.authorization;
+  if (typeof authHeader === "string") {
+    const [scheme, token] = authHeader.split(" ");
+    if (scheme?.toLowerCase() === "bearer" && token) {
+      return token;
+    }
+  }
+
+  return null;
+};
+
 export const isAuthenticated = catchAsyncErrors(async (req, res, next) => {
-  let token = req.cookies?.token || req.headers?.authorization?.split(" ")[1];
+  const token = getTokenFromRequest(req);
 
   if (!token) {
     return next(new ErrorHandler("Unauthorized: No token provided!", 401));
   }
 
   try {
-    // Verify the JWT
     const decoded = jwt.verify(token, process.env.JWT_SECRET_KEY);
 
-    // Fetch user from DB
-    req.user = await User.findById(decoded.id);
+    req.user = await User.findById(decoded.id).select("-password");
 
     if (!req.user) {
       return next(
@@ -24,7 +39,6 @@ export const isAuthenticated = catchAsyncErrors(async (req, res, next) => {
 
     next();
   } catch (error) {
-    console.log("error in the authenticate");
     return next(
       new ErrorHandler("Invalid or Expired Token. Please login again!", 401),
     );
@@ -33,7 +47,7 @@ export const isAuthenticated = catchAsyncErrors(async (req, res, next) => {
 
 export const optionalAuthentication = catchAsyncErrors(
   async (req, res, next) => {
-    const token = req.cookies?.token || req.headers?.authorization?.split(" ")[1];
+    const token = getTokenFromRequest(req);
 
     if (!token) {
       return next();
@@ -41,7 +55,7 @@ export const optionalAuthentication = catchAsyncErrors(
 
     try {
       const decoded = jwt.verify(token, process.env.JWT_SECRET_KEY);
-      req.user = await User.findById(decoded.id);
+      req.user = await User.findById(decoded.id).select("-password");
     } catch {
       req.user = null;
     }
