@@ -1,4 +1,5 @@
 # 🚀 InterVueX — AI-Powered Interview Preparation & Career Readiness Platform
+> **AI Agent Skill (Claude Code, Cursor, Codex CLI & Gemini CLI):** Run InterVueX directly inside your coding agent via [Agensi](https://www.agensi.io/creators/shraddha-kumari).
 
 ![MERN](https://img.shields.io/badge/MERN-Stack-green)
 
